@@ -6,28 +6,28 @@
 ![Starlette](https://img.shields.io/badge/Web%20UI-Starlette%20%2B%20Uvicorn-purple)
 ![SQLite](https://img.shields.io/badge/Storage-SQLite-lightgrey)
 
-An end-to-end **Automatic License Plate Recognition (ALPR)** system built with **two-stage YOLOv8 detection**, **multi-variant EasyOCR consensus**, **Turkish plate validation (all 81 provinces)**, **ByteTrack video tracking**, a **custom Starlette web dashboard**, and **SQLite watchlist logging**.
+An end-to-end **Automatic License Plate Recognition (ALPR)** system built with **two-stage YOLOv8 detection**, **multi-variant EasyOCR consensus**, **regional plate validation (81 province codes)**, **ByteTrack video tracking**, a **custom Starlette web dashboard**, and **SQLite watchlist logging**.
 
 ---
 
 ## Overview
 
-Single-stage vehicle-crop ALPR prototypes often pass an entire car bounding box to OCR, causing non-plate text (brand badges, hood decals like `"TRAFİK POLİSİ"`, or watermarks) to be misread and failing on dark/inverted or two-line plates.
+Single-stage vehicle-crop ALPR prototypes often pass an entire vehicle bounding box to OCR, causing non-plate text (brand badges, hood decals, or image watermarks) to be misread and failing on dark/inverted or two-line plates.
 
-This project solves those issues with a modular three-stage pipeline:
+This project addresses those limitations with a modular three-stage pipeline:
 1. **Stage 1 — Vehicle Detection & Tracking:** Detects `car`, `motorcycle`, `bus`, and `truck` via YOLOv8 (`yolov8s.pt`) and assigns persistent track IDs in video mode via ByteTrack.
 2. **Stage 2 — Tight License Plate Localization:** Runs a dedicated YOLOv8 plate detector (`love671/yolov8-license-plate-detection`, cached to `models/plate_yolov8.pt`) on both the full frame and per-vehicle crops, with an OpenCV morphological contour fallback (`find_plate_candidates_cv`).
-3. **Stage 3 — Multi-Variant OCR & Normalization:** Generates 4 complementary preprocessing variants (upscaling + CLAHE, raw RGB, normal Otsu, inverted Otsu), runs EasyOCR across them, picks the consensus winner, merges two-line plates, strips `TR` badge artifacts, and resolves Turkish province codes (`01`–`81`).
+3. **Stage 3 — Multi-Variant OCR & Normalization:** Generates 4 complementary preprocessing variants (upscaling + CLAHE, raw RGB, normal Otsu, inverted Otsu), runs EasyOCR across them, picks the consensus winner, merges two-line plates, strips country badge artifacts, and resolves province codes (`01`–`81`).
 
 ---
 
 ## Key Features
 
 - **Two-Stage Detection:** Localizes the exact license plate instead of feeding whole vehicles to OCR.
-- **Handles Diverse Plate Styles:** Standard white/yellow plates, black official plates (`19 TC 001`), blue police plates (`34 A 54811`), two-line plates (`34 BC 6585`), and custom/vanity plates (`UGH-IDK`).
-- **Turkish Plate Intelligence:** Positional `O/0`, `I/1`, `B/8`, `S/5` disambiguation and automatic province lookup for all 81 Turkish provinces.
+- **Handles Diverse Plate Styles:** Standard white/yellow plates, black-background plates (`19 TC 001`), blue official plates (`34 A 54811`), two-line plates (`34 BC 6585`), and custom/vanity plates (`UGH-IDK`).
+- **Plate Parsing & Disambiguation:** Positional `O/0`, `I/1`, `B/8`, `S/5` disambiguation and automatic province lookup (`01`–`81`).
 - **Video Tracking & Temporal Voting:** Stabilizes moving vehicle reads across video frames with ByteTrack and confidence-weighted voting.
-- **Custom Web Dashboard (No Heavy Frameworks):** Fast Starlette + Uvicorn backend with a responsive HTML/CSS/JS frontend, 1-click sample testing, image/video upload, and plate crop previews.
+- **Custom Web Dashboard:** Lightweight Starlette + Uvicorn backend with a responsive HTML/CSS/JS frontend, one-click sample testing, image/video upload, and plate crop previews.
 - **Watchlist & Audit Logs:** SQLite-backed detection history with `AUTHORIZED`, `BLACKLIST`, and `VIP` alerts plus one-click CSV export.
 - **CLI, Notebook & Reproducible Benchmark:** Includes a full CLI, an updated local Jupyter notebook, unit/API tests, and an automated accuracy/latency benchmark.
 
@@ -41,7 +41,7 @@ flowchart LR
     B -->|ByteTrack IDs in Video| C[Stage 2: YOLOv8 Plate Detector + OpenCV Fallback]
     C --> D[Multi-Variant Preprocessing: CLAHE, Raw RGB, Otsu, Otsu-Inv]
     D --> E[EasyOCR + Variant Consensus Voting]
-    E --> F[Multi-Line Merge & Turkish Plate Parser]
+    E --> F[Multi-Line Merge & Plate Normalization]
     F --> G[Annotated Output + SQLite Watchlist Log]
 ```
 
@@ -57,22 +57,22 @@ Evaluated across all 8 sample images (9 ground-truth plates) using `benchmark.py
 | **Compact-Match Accuracy** *(ignoring spaces/hyphens)* | **100.0%** (9 / 9) |
 | **Character Error Rate (CER)** | **0.0%** |
 | **Exact-Match Accuracy** | **77.78%** (7 / 9) |
-| **Turkish Plate Exact-Match Accuracy** | **100.0%** (5 / 5) |
+| **Standard & Official Regional Plate Exact-Match** | **100.0%** (5 / 5) |
 
 <details>
 <summary>Per-image breakdown from <code>outputs/benchmark_report.md</code></summary>
 
-| Image | Expected | Predicted | Confidence | Province | Exact | Compact |
+| Sample | Expected | Predicted | Confidence | Region | Exact | Compact |
 | :--- | :--- | :--- | ---: | :--- | :---: | :---: |
-| `samples/car.jpg` | `E796 KOY` | `E796 KOY` | 0.994 | - | PASS | PASS |
-| `samples/car2.jpg` | `2 BE` | `2BE` | 1.000 | - | FAIL | PASS |
-| `samples/car2.jpg` | `NOT 2B` | `NOT-2B` | 0.643 | - | FAIL | PASS |
-| `samples/carr.jpg` | `UGH-IDK` | `UGH-IDK` | 0.675 | - | PASS | PASS |
-| `samples/audi plaka.jpg` | `34 EP 0095` | `34 EP 0095` | 0.973 | İstanbul | PASS | PASS |
-| `samples/ozel-plaka.jpg` | `34 BC 6585` | `34 BC 6585` | 1.000 | İstanbul | PASS | PASS |
-| `samples/siyah-plaka.jpg` | `19 TC 001` | `19 TC 001` | 0.996 | Çorum | PASS | PASS |
-| `samples/togg.jpg` | `33 TC 064` | `33 TC 064` | 0.929 | Mersin | PASS | PASS |
-| `samples/trafikcar.jpg` | `34 A 54811` | `34 A 54811` | 0.987 | İstanbul | PASS | PASS |
+| `car.jpg` | `E796 KOY` | `E796 KOY` | 0.994 | - | PASS | PASS |
+| `car2.jpg` | `2 BE` | `2BE` | 1.000 | - | FAIL | PASS |
+| `car2.jpg` | `NOT 2B` | `NOT-2B` | 0.643 | - | FAIL | PASS |
+| `carr.jpg` | `UGH-IDK` | `UGH-IDK` | 0.675 | - | PASS | PASS |
+| `audi plaka.jpg` | `34 EP 0095` | `34 EP 0095` | 0.973 | Istanbul | PASS | PASS |
+| `ozel-plaka.jpg` | `34 BC 6585` | `34 BC 6585` | 1.000 | Istanbul | PASS | PASS |
+| `siyah-plaka.jpg` | `19 TC 001` | `19 TC 001` | 0.996 | Corum | PASS | PASS |
+| `togg.jpg` | `33 TC 064` | `33 TC 064` | 0.929 | Mersin | PASS | PASS |
+| `trafikcar.jpg` | `34 A 54811` | `34 A 54811` | 0.987 | Istanbul | PASS | PASS |
 
 </details>
 
@@ -85,15 +85,15 @@ vehicle-license-plate-recognition/
 ├── alpr/
 │   ├── __init__.py          # Lazy package exports
 │   ├── detector.py          # Two-stage YOLO + EasyOCR + ByteTrack video pipeline
-│   ├── plates.py            # Multi-line merge, Turkish regex/disambiguation & 81-province map
+│   ├── plates.py            # Multi-line merge, regex/disambiguation & province lookup
 │   ├── preprocess.py        # CLAHE, Otsu/inverted variants & OpenCV contour fallback
 │   └── storage.py           # SQLite detection logs & watchlist management
 ├── web/
 │   └── index.html           # Web dashboard UI (Image, Video, Logs & Watchlist tabs)
 ├── samples/                 # 8 sample vehicle & license plate test images
 ├── docs/
-│   ├── reports/             # Graduation thesis (.docx) & engineering report (.pdf)
-│   └── presentation/        # PowerPoint slides (.pptx) & presentation script (.docx)
+│   ├── reports/             # Project reports (.docx, .pdf)
+│   └── presentation/        # Presentation slides (.pptx) & speaker notes (.docx)
 ├── tests/
 │   ├── test_plates.py       # Normalization, disambiguation & multi-line unit tests
 │   ├── test_storage.py      # SQLite watchlist & logging unit tests
@@ -144,7 +144,7 @@ Open **http://127.0.0.1:8000** in your browser to:
 ### 2. Command-Line Interface (`cli.py`)
 ```powershell
 # Single image + save to SQLite log
-python cli.py --input "samples/trafikcar.jpg" --log-db
+python cli.py --input "samples/car.jpg" --log-db
 
 # Batch process the entire samples folder
 python cli.py --input "samples" --output-dir "outputs"
@@ -158,7 +158,7 @@ python cli.py --input "path/to/traffic.mp4" --ocr-interval 3 --max-frames 300 --
 from alpr import ALPRPipeline
 
 pipeline = ALPRPipeline(vehicle_model_path="yolov8s.pt")
-result = pipeline.detect_image("samples/audi plaka.jpg")
+result = pipeline.detect_image("samples/car.jpg")
 
 for det in result.detections:
     print(det.text, f"{det.confidence:.2%}", det.parsed.province_name if det.parsed else None)
@@ -187,13 +187,3 @@ python benchmark.py
 | `GET` | `/api/logs/csv` | Downloads detection logs as CSV |
 | `GET` / `POST` | `/api/watchlist` | Lists or adds/updates `AUTHORIZED`, `BLACKLIST`, or `VIP` plates |
 | `DELETE` | `/api/watchlist/{plate}` | Removes a plate from the watchlist |
-
----
-
-## Academic Context
-
-- **Project:** Araç Plaka Tanıma Sistemi Projesi (Engineering Graduation Project)
-- **Author:** Yasser Marouan
-- **Department:** Bilişim Sistemleri Mühendisliği, Muğla Sıtkı Koçman Üniversitesi
-- **Advisor:** Doç. Dr. Sedat Atmaca
-- **Documentation:** See [`docs/reports/`](docs/reports) and [`docs/presentation/`](docs/presentation)
