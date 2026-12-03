@@ -66,8 +66,12 @@ def run_benchmark(
     latencies: List[float] = []
     rows = []
 
+    samples_dir = workspace / "samples"
+    if not samples_dir.exists():
+        samples_dir = workspace
+
     for filename, expected_list in GROUND_TRUTH.items():
-        img_path = workspace / filename
+        img_path = samples_dir / filename
         if not img_path.exists():
             continue
 

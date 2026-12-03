@@ -21,6 +21,7 @@ from alpr.storage import ALPRDatabase
 
 BASE_DIR = Path(__file__).resolve().parent
 WEB_DIR = BASE_DIR / "web"
+SAMPLES_DIR = BASE_DIR / "samples"
 OUTPUTS_DIR = BASE_DIR / "outputs"
 OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -54,15 +55,14 @@ async def index(_: Request) -> HTMLResponse:
 
 async def api_samples(_: Request) -> JSONResponse:
     images = sorted(
-        p.name for p in BASE_DIR.glob("*.jpg") if not p.name.endswith("_annotated.jpg")
+        p.name for p in SAMPLES_DIR.glob("*.jpg") if not p.name.endswith("_annotated.jpg")
     )
-    sample_video = (BASE_DIR / "araç plaka tanıma systemı.mp4").exists()
-    return JSONResponse({"images": images, "has_sample_video": sample_video})
+    return JSONResponse({"images": images, "has_sample_video": False})
 
 
 async def api_sample_file(request: Request) -> Response:
     name = Path(request.path_params["name"]).name
-    target = BASE_DIR / name
+    target = SAMPLES_DIR / name
     if not target.exists() or target.suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp"}:
         return JSONResponse({"error": "Sample not found"}, status_code=404)
     return FileResponse(target)
@@ -86,7 +86,7 @@ async def api_detect_image(request: Request) -> JSONResponse:
             source_name = getattr(upload, "filename", None) or "uploaded.jpg"
     elif sample_name:
         safe_name = Path(str(sample_name)).name
-        sample_path = BASE_DIR / safe_name
+        sample_path = SAMPLES_DIR / safe_name
         if sample_path.exists():
             img_bgr = cv2.imread(str(sample_path))
             source_name = safe_name
