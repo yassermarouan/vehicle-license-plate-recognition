@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Araç Plaka Tanıma Sistemi — Enhanced ALPR</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --surface: #121c2e;
+      --surface-2: #18253d;
+      --border: #253657;
+      --text: #e6eefc;
+      --muted: #93a7c8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      padding: 18px 28px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 1.25rem; }
+    header p { margin: 2px 0 0; color: var(--muted); font-size: 0.85rem; }
+    .controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    select, input, button {
+      font: inherit;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      transition: opacity 0.15s, border-color 0.15s;
+    }
+    button.primary {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #fff;
+    }
+    button.danger { background: #7f1d1d; border-color: #ef4444; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      padding: 14px 28px 0;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      padding: 10px 16px;
+      color: var(--muted);
+    }
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    main { max-width: 1280px; margin: 0 auto; padding: 24px 28px; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+    .sample-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .pill {
+      padding: 6px 12px;
+      font-size: 0.85rem;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+    }
+    .pill:hover { border-color: var(--accent); }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+    img.preview {
+      width: 100%;
+      max-height: 440px;
+      object-fit: contain;
+      background: #080e1a;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .plate-card {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      padding: 14px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .plate-card img {
+      height: 70px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #000;
+    }
+    .plate-text { font-size: 1.4rem; font-weight: 700; letter-spacing: 0.04em; }
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      margin-right: 6px;
+    }
+    .badge-std { background: #1e293b; color: #cbd5e1; }
+    .badge-auth { background: #14532d; color: #86efac; }
+    .badge-black { background: #7f1d1d; color: #fecaca; }
+    .badge-prov { background: #0c4a6e; color: #7dd3fc; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .muted { color: var(--muted); font-size: 0.88rem; }
+    .spinner { color: var(--accent); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Araç Plaka Tanıma Sistemi (Enhanced ALPR)</h1>
+      <p>Two-Stage YOLOv8 Vehicle + Plate Detection • Multi-Variant EasyOCR • Turkish Province Validation</p>
+    </div>
+    <div class="controls">
+      <label class="muted">Model:
+        <select id="vehicleModel">
+          <option value="yolov8s.pt" selected>yolov8s.pt (Balanced)</option>
+          <option value="yolov8n.pt">yolov8n.pt (Fast)</option>
+          <option value="yolov8x.pt">yolov8x.pt (Heavy)</option>
+        </select>
+      </label>
+      <label class="muted">
+        <input type="checkbox" id="autoLog" checked /> Log to SQLite
+      </label>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="imageTab">Image Recognition</button>
+    <button class="tab-btn" data-tab="videoTab">Video Tracking</button>
+    <button class="tab-btn" data-tab="logsTab">Logs &amp; Watchlist</button>
+  </nav>
+
+  <main>
+    <!-- Image Tab -->
+    <section id="imageTab" class="panel active">
+      <div class="card">
+        <div class="controls">
+          <input type="file" id="imageInput" accept="image/*" />
+          <button class="primary" id="runImageBtn">Detect License Plate</button>
+          <span id="imageStatus" class="muted"></span>
+        </div>
+        <div style="margin-top: 12px;">
+          <span class="muted">Quick-test workspace samples:</span>
+          <div id="samplePills" class="sample-pills"></div>
+        </div>
+      </div>
+
+      <div id="imageResultArea" style="display:none;">
+        <div class="grid-2">
+          <div class="card">
+            <h3>Original Image</h3>
+            <img id="origImg" class="preview" alt="Original" />
+          </div>
+          <div class="card">
+            <h3>Annotated Detection <span id="latencyBadge" class="muted"></span></h3>
+            <img id="annImg" class="preview" alt="Annotated" />
+          </div>
+        </div>
+        <div class="card">
+          <h3>Detected Plates</h3>
+          <div id="platesList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Video Tab -->
+    <section id="videoTab" class="panel">
+      <div class="card">
+        <div class="controls">
+          <input type="file" id="videoInput" accept="video/*" />
+          <label class="muted">OCR every N frames:
+            <input type="number" id="ocrInterval" value="3" min="1" max="15" style="width:70px;" />
+          </label>
+          <label class="muted">Max frames (0=all):
+            <input type="number" id="maxFrames" value="120" min="0" step="30" style="width:90px;" />
+          </label>
+          <button class="primary" id="runVideoBtn">Process Uploaded Video</button>
+          <button id="runSampleVideoBtn" style="display:none;">Process Sample Video</button>
+          <span id="videoStatus" class="muted"></span>
+        </div>
+      </div>
+      <div id="videoResultArea" class="card" style="display:none;">
+        <h3>Video Tracking Summary</h3>
+        <pre id="videoSummary" style="overflow:auto; background:#080e1a; padding:12px; border-radius:8px;"></pre>
+        <video id="videoPlayer" controls style="width:100%; max-height:480px; margin-top:12px; border-radius:8px;"></video>
+      </div>
+    </section>
+
+    <!-- Logs & Watchlist Tab -->
+    <section id="logsTab" class="panel">
+      <div class="grid-2">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h3 style="margin:0;">Detection History</h3>
+            <div class="controls">
+              <button id="refreshLogsBtn">Refresh</button>
+              <a href="/api/logs/csv"><button>Download CSV</button></a>
+              <button class="danger" id="clearLogsBtn">Clear</button>
+            </div>
+          </div>
+          <div style="overflow:auto; max-height:460px;">
+            <table>
+              <thead>
+                <tr><th>Time</th><th>Source</th><th>Plate</th><th>Conf</th><th>Province</th><th>Status</th></tr>
+              </thead>
+              <tbody id="logsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">Watchlist / Authorized Plates</h3>
+          <div class="controls" style="margin-bottom:14px;">
+            <input type="text" id="wlPlate" placeholder="34 EP 0095" style="flex:1;" />
+            <select id="wlCat">
+              <option value="AUTHORIZED">AUTHORIZED</option>
+              <option value="BLACKLIST">BLACKLIST</option>
+              <option value="VIP">VIP</option>
+            </select>
+            <input type="text" id="wlNote" placeholder="Note" style="flex:1;" />
+            <button class="primary" id="addWlBtn">Save</button>
+          </div>
+          <table>
+            <thead><tr><th>Plate</th><th>Category</th><th>Note</th><th></th></tr></thead>
+            <tbody id="wlBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Tabs
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn, .panel").forEach(el => el.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+        if (btn.dataset.tab === "logsTab") { loadLogs(); loadWatchlist(); }
+      });
+    });
+
+    async function loadSamples() {
+      const res = await fetch("/api/samples");
+      const data = await res.json();
+      const box = document.getElementById("samplePills");
+      box.innerHTML = "";
+      data.images.forEach(name => {
+        const b = document.createElement("button");
+        b.className = "pill";
+        b.textContent = name;
+        b.onclick = () => runImageDetection(null, name);
+        box.appendChild(b);
+      });
+      if (data.has_sample_video) {
+        document.getElementById("runSampleVideoBtn").style.display = "inline-block";
+      }
+    }
+
+    async function runImageDetection(file, sampleName = null) {
+      const statusEl = document.getElementById("imageStatus");
+      statusEl.innerHTML = '<span class="spinner">Running YOLO + EasyOCR...</span>';
+      const fd = new FormData();
+      fd.append("vehicle_model", document.getElementById("vehicleModel").value);
+      fd.append("auto_log", document.getElementById("autoLog").checked);
+      if (file) fd.append("file", file);
+      if (sampleName) fd.append("sample_name", sampleName);
+
+      try {
+        const res = await fetch("/api/detect/image", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) { statusEl.textContent = data.error || "Error"; return; }
+
+        document.getElementById("imageResultArea").style.display = "block";
+        document.getElementById("origImg").src = data.original_data_url;
+        document.getElementById("annImg").src = data.annotated_data_url;
+        document.getElementById("latencyBadge").textContent = `(${data.elapsed_ms} ms • ${data.vehicles_detected} vehicle(s))`;
+
+        const list = document.getElementById("platesList");
+        list.innerHTML = "";
+        if (!data.plates.length) {
+          list.innerHTML = '<p class="muted">No readable license plates detected.</p>';
+        } else {
+          data.plates.forEach(p => {
+            const stCls = p.status === "BLACKLIST" ? "badge-black" : (p.status === "AUTHORIZED" ? "badge-auth" : "badge-std");
+            const provBadge = p.province ? `<span class="badge badge-prov">${p.province}</span>` : "";
+            const div = document.createElement("div");
+            div.className = "plate-card";
+            div.innerHTML = `
+              ${p.crop_data_url ? `<img src="${p.crop_data_url}" alt="crop" />` : ""}
+              <div>
+                <div class="plate-text">${p.text}</div>
+                <div style="margin-top:4px;">
+                  <span class="badge ${stCls}">${p.status}</span>
+                  ${provBadge}
+                  <span class="muted">Conf: ${(p.confidence * 100).toFixed(1)}% • ${p.vehicle_label} • ${p.detector_source} (${p.best_variant})</span>
+                </div>
+              </div>`;
+            list.appendChild(div);
+          });
+        }
+        statusEl.textContent = `Done: ${data.source}`;
+      } catch (err) {
+        statusEl.textContent = "Request failed: " + err;
+      }
+    }
+
+    document.getElementById("runImageBtn").onclick = () => {
+      const f = document.getElementById("imageInput").files[0];
+      if (!f) { document.getElementById("imageStatus").textContent = "Select an image file or click a sample pill."; return; }
+      runImageDetection(f, null);
+    };
+
+    async function runVideo(useSample) {
+      const statusEl = document.getElementById("videoStatus");
+      const fd = new FormData();
+      fd.append("vehicle_model", document.getElementById("vehicleModel").value);
+      fd.append("ocr_interval", document.getElementById("ocrInterval").value);
+      fd.append("max_frames", document.getElementById("maxFrames").value);
+      fd.append("use_sample", useSample ? "true" : "false");
+      if (!useSample) {
+        const vf = document.getElementById("videoInput").files[0];
+        if (!vf) { statusEl.textContent = "Choose a video file first."; return; }
+        fd.append("file", vf);
+      }
+      statusEl.innerHTML = '<span class="spinner">Processing video frames...</span>';
+      const res = await fetch("/api/detect/video", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) { statusEl.textContent = data.error || "Failed"; return; }
+      statusEl.textContent = `Processed ${data.frames_processed} frames (${data.processing_fps} FPS)`;
+      document.getElementById("videoResultArea").style.display = "block";
+      document.getElementById("videoSummary").textContent = JSON.stringify(data, null, 2);
+      document.getElementById("videoPlayer").src = data.output_url + "?t=" + Date.now();
+    }
+    document.getElementById("runVideoBtn").onclick = () => runVideo(false);
+    document.getElementById("runSampleVideoBtn").onclick = () => runVideo(true);
+
+    async function loadLogs() {
+      const res = await fetch("/api/logs");
+      const { logs } = await res.json();
+      document.getElementById("logsBody").innerHTML = logs.map(r => `
+        <tr>
+          <td>${r.timestamp}</td><td>${r.source}</td><td><strong>${r.plate_text}</strong></td>
+          <td>${(r.confidence * 100).toFixed(1)}%</td><td>${r.province_name || "-"}</td><td>${r.status}</td>
+        </tr>`).join("");
+    }
+    async function loadWatchlist() {
+      const res = await fetch("/api/watchlist");
+      const { watchlist } = await res.json();
+      document.getElementById("wlBody").innerHTML = watchlist.map(w => `
+        <tr>
+          <td><strong>${w.plate_text}</strong></td><td>${w.category}</td><td>${w.note || ""}</td>
+          <td><button onclick="delWl('${encodeURIComponent(w.plate_text)}')">Remove</button></td>
+        </tr>`).join("");
+    }
+    window.delWl = async (enc) => {
+      await fetch("/api/watchlist/" + enc, { method: "DELETE" });
+      loadWatchlist();
+    };
+    document.getElementById("addWlBtn").onclick = async () => {
+      const plate_text = document.getElementById("wlPlate").value.trim();
+      if (!plate_text) return;
+      await fetch("/api/watchlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          plate_text,
+          category: document.getElementById("wlCat").value,
+          note: document.getElementById("wlNote").value,
+        }),
+      });
+      document.getElementById("wlPlate").value = "";
+      document.getElementById("wlNote").value = "";
+      loadWatchlist();
+    };
+    document.getElementById("refreshLogsBtn").onclick = loadLogs;
+    document.getElementById("clearLogsBtn").onclick = async () => {
+      await fetch("/api/logs", { method: "DELETE" });
+      loadLogs();
+    };
+
+    loadSamples();
+  </script>
+</body>
+</html>

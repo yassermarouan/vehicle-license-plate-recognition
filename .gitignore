@@ -1,0 +1,22 @@
+# Virtual environments & Python caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Downloaded model weights (fetched automatically at runtime)
+*.pt
+models/
+
+# Generated runtime artifacts (keep benchmark reports)
+outputs/*
+!outputs/benchmark_report.md
+!outputs/benchmark_results.json
+
+# OS / IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
